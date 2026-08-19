@@ -1,0 +1,51 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: task-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build:
+      context: ./api_service
+    container_name: task-api
+    ports:
+      - "${API_PORT:-8000}:8000"
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_DB: ${REDIS_DB:-0}
+      TASK_QUEUE_KEY: ${TASK_QUEUE_KEY:-task_queue}
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ./worker_service
+    container_name: task-worker
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_DB: ${REDIS_DB:-0}
+      TASK_QUEUE_KEY: ${TASK_QUEUE_KEY:-task_queue}
+      RETRY_QUEUE_KEY: ${RETRY_QUEUE_KEY:-retry_task_queue}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+      MAX_RETRIES: ${MAX_RETRIES:-3}
+      SIMULATED_WORK_SECONDS: ${SIMULATED_WORK_SECONDS:-5}
+      SIMULATED_FAILURE_RATE: ${SIMULATED_FAILURE_RATE:-0.2}
+    depends_on:
+      redis:
+        condition: service_healthy
+    deploy:
+      replicas: 1
+
+volumes:
+  redis_data:
